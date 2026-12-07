@@ -44,3 +44,17 @@ def test_coverage_edge_no_regions(scene):
     before, after = big[0:720, 0:1280], big[20:740, 30:1310]
     a = align(before, after)
     assert change_regions(change_map(before, a.warped, a.coverage, PixelChange())) == []
+
+
+def test_drop_explained():
+    from roomcheck.surface import Region, drop_explained
+    from roomcheck.types import BBox, Finding, FindingType as T
+    H = np.array([[1, 0, 50], [0, 1, 0], [0, 0, 1]], float)
+    missing = Finding("v", T.MISSING, "tv", 0.9, box_before=BBox(100, 100, 200, 200))
+    moved = Finding("v", T.MOVED, "chair", 0.9, box_before=BBox(400, 100, 500, 200), box_after=BBox(550, 300, 650, 400))
+    r_missing = Region(BBox(110, 105, 205, 210), 0.6, 0.01)
+    r_moved_new = Region(BBox(600, 300, 700, 400), 0.6, 0.01)  # = moved.box_after projected (+50)
+    r_small_inside = Region(BBox(420, 120, 450, 150), 0.6, 0.001)  # contained in moved.box_before
+    r_unrelated = Region(BBox(900, 500, 960, 560), 0.6, 0.004)
+    kept = drop_explained([r_missing, r_moved_new, r_small_inside, r_unrelated], [missing, moved], H)
+    assert kept == [r_unrelated]

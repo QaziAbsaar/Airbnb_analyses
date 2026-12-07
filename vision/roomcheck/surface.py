@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 
 from . import config
+from .geometry import iou, project_box
 from .types import BBox
 
 
@@ -90,3 +91,27 @@ def change_regions(cmap: np.ndarray) -> list[Region]:
         score = float(cmap[labels == i].mean())
         regions.append(Region(BBox(float(x), float(y), float(x + bw), float(y + bh)), score, area / total))
     return regions
+
+
+_EXPLAINING = {"missing", "moved", "new_item", "not_verifiable"}
+
+
+def _contained(inner: BBox, outer: BBox) -> float:
+    iw = max(0.0, min(inner.x2, outer.x2) - max(inner.x1, outer.x1))
+    ih = max(0.0, min(inner.y2, outer.y2) - max(inner.y1, outer.y1))
+    area = max(1e-9, (inner.x2 - inner.x1) * (inner.y2 - inner.y1))
+    return iw * ih / area
+
+
+def drop_explained(regions: list[Region], findings, H: np.ndarray) -> list[Region]:
+    """Remove change regions that an object finding already accounts for (no double reporting)."""
+    boxes = []
+    for f in findings:
+        if f.type.value not in _EXPLAINING:
+            continue
+        if f.box_before is not None:
+            boxes.append(f.box_before)
+        if f.box_after is not None:
+            boxes.append(project_box(f.box_after, H))
+    return [r for r in regions
+            if not any(iou(r.box, b) >= config.EXPLAINED_IOU or _contained(r.box, b) >= 0.5 for b in boxes)]
