@@ -27,3 +27,17 @@ export function roomStatus(inspections: Inspection[]): { label: string; tone: To
       return stage === "before" ? { label: "Checked in", tone: "ok" } : { label: "Ready to compare", tone: "ok" };
   }
 }
+
+export const JOB_LABEL: Record<string, { label: string; tone: Tone }> = {
+  queued: { label: "Waiting", tone: "muted" },
+  processing: { label: "Processing", tone: "muted" },
+  done: { label: "Ready", tone: "ok" },
+  needs_recapture: { label: "Some views missing", tone: "medium" },
+  failed: { label: "Failed", tone: "high" },
+};
+
+export const when = (iso: string) =>
+  new Date(iso.endsWith("Z") || iso.includes("+") ? iso : `${iso}Z`).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
