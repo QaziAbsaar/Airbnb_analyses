@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ErrorNote, errText } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, safeNext } from "@/lib/api";
 
 export function LoginForm() {
   const next = useSearchParams().get("next");
@@ -15,8 +15,7 @@ export function LoginForm() {
     setError(null);
     try {
       await api("/auth/login", { method: "POST", body: { password: form.get("password") } });
-      // only same-site paths, never an absolute URL from the query string
-      location.assign(next?.startsWith("/") && !next.startsWith("//") ? next : "/");
+      location.assign(safeNext(next, location.origin));
     } catch (e) {
       setError(errText(e) === "wrong password" ? "That password is not right. Ask your manager for the staff password." : errText(e));
       setBusy(false);

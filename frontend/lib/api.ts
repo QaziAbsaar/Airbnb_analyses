@@ -32,3 +32,14 @@ export async function api<T = unknown>(path: string, init: Init = {}): Promise<T
   if (!res.ok) throw new ApiError(detailText(data?.detail, res.status), res.status);
   return data as T;
 }
+
+/** Where to go after login: only a path on this site (the browser's own URL parser decides, so `/\evil.com` fails). */
+export function safeNext(next: string | null, origin: string): string {
+  if (!next) return "/";
+  try {
+    const u = new URL(next, origin);
+    return u.origin === origin && u.protocol.startsWith("http") ? u.pathname + u.search + u.hash : "/";
+  } catch {
+    return "/";
+  }
+}

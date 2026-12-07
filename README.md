@@ -43,6 +43,23 @@ photo per viewpoint) → `POST /rooms/{id}/inspections` (stage `before`, video) 
 `POST /comparisons` → `GET /comparisons/{id}/findings` → `PATCH /findings/{id}` (confirm/reject each) →
 `GET /comparisons/{id}/report.pdf`.
 
+## Web app (staff, phone-first)
+
+```bash
+cd frontend && npm install
+npm run dev            # http://localhost:3000, proxies /api and /media to the API on :8000
+npm test               # unit tests
+npx playwright test    # end-to-end on the system Chrome (starts its own API + app)
+```
+
+`BACKEND_URL` (default `http://localhost:8000`) is read by `next build` and baked into the build: set it **at build
+time**, not only when starting the server. Camera recording needs HTTPS (or localhost); without it the page offers a
+file upload from the phone's camera app.
+
+**Before real use:** put a reverse proxy (Caddy / nginx) in front that serves the web app, sets `X-Forwarded-For` to the
+real client address, and run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy ip>`. Without it every login
+reaches the API from the same address, so 5 wrong passwords lock out all staff for 15 minutes.
+
 ## API — Docker (PostgreSQL + Redis + GPU-free worker)
 
 ```bash

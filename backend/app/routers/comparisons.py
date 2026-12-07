@@ -115,7 +115,8 @@ def review_finding(finding_id: int, body: Review, db: DB):
     f = db.get(FindingRow, finding_id)
     if f is None:
         raise HTTPException(404, "finding not found")
-    if db.get(Comparison, f.comparison_id).reported_at is not None:
+    # row lock (PostgreSQL): a decision and the report lock never interleave
+    if db.get(Comparison, f.comparison_id, with_for_update=True).reported_at is not None:
         raise HTTPException(409, "a report was already issued for this comparison; findings are locked")
     f.review_status, f.reviewer_note = body.review_status, body.note
     f.reviewed_at = datetime.now(timezone.utc)
@@ -131,6 +132,12 @@ def comparison_report(comparison_id: int, db: DB):
     if any(f.review_status == "pending" for f in c.findings):
         raise HTTPException(409, "review every finding before generating the report")
 
+    if c.reported_at is None:  # lock the reviews first: a decision sent while the PDF is built gets 409
+        db.get(Comparison, c.id, with_for_update=True)
+        c.reported_at = datetime.now(timezone.utc)
+        db.commit()
+    db.refresh(c, ["findings"])  # build from the decisions as locked
+
     def imgs(insp):
         return {k.view_id: cv2.imread(str(storage.abs_path(k.image_path))) for k in insp.keyframes}
 
@@ -138,8 +145,5 @@ def comparison_report(comparison_id: int, db: DB):
     confirmed.sort(key=lambda f: (_SEV.get(f["severity"], 3), -f["confidence"]))
     pdf = report.build_report(c.before.room.name, comparison_out(c), confirmed,
                               imgs(c.before), imgs(c.after), comparison_missing_views(c))
-    if c.reported_at is None:  # first issue locks the reviews (evidence must not change silently afterwards)
-        c.reported_at = datetime.now(timezone.utc)
-        db.commit()
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="inspection-{c.id}.pdf"'})

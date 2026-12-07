@@ -110,3 +110,20 @@ def test_comparison_without_common_views_409(client, make_room):
         bid, aid = b.id, a.id
     r = client.post("/comparisons", json={"before_id": bid, "after_id": aid})
     assert r.status_code == 409 and "no views" in r.json()["detail"]
+
+
+def test_reviews_locked_before_report_is_built(client, pair, monkeypatch):
+    """A decision sent while the PDF is being built must be refused, not silently left out of the report."""
+    from app import report
+    _, b, a = pair
+    cid = client.post("/comparisons", json={"before_id": b, "after_id": a}).json()["id"]
+    _review_all(client, cid)
+    fid = client.get(f"/comparisons/{cid}/findings").json()[0]["id"]
+    real, seen = report.build_report, {}
+
+    def build(*args, **kw):
+        seen["patch"] = client.patch(f"/findings/{fid}", json={"review_status": "rejected"}).status_code
+        return real(*args, **kw)
+    monkeypatch.setattr(report, "build_report", build)
+    assert client.get(f"/comparisons/{cid}/report.pdf").status_code == 200
+    assert seen["patch"] == 409

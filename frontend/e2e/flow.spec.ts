@@ -56,3 +56,36 @@ test("record a video with the camera and see which views need re-recording", asy
   await expect(page.getByText("No clear frame for: bed, desk")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("link", { name: "Record before video again" })).toBeVisible();
 });
+
+test("leaving mid-recording discards it instead of uploading a partial video", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "one camera run is enough");
+  await signIn(page, "/rooms/1/capture?stage=after");
+  await expect(page.getByRole("button", { name: "Start recording" })).toBeEnabled(); // signed in, camera live
+  const count = async () => (await (await page.request.get("/api/rooms/1/inspections")).json()).length as number;
+  const before = await count();
+  expect(before).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.getByText(/Recording 0:0/)).toBeVisible();
+  page.once("dialog", (d) => d.accept()); // leave-page warning while recording
+  await page.getByRole("link", { name: "Back to 204" }).click();
+  await expect(page).toHaveURL(/\/rooms\/1$/);
+  await page.waitForTimeout(3000);
+  await expect(page).toHaveURL(/\/rooms\/1$/);
+  expect(await count()).toBe(before);
+});
+
+test("a failed upload keeps the recording for another try", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "one camera run is enough");
+  await signIn(page, "/rooms/1/capture?stage=after");
+  let calls = 0;
+  await page.route("**/api/rooms/1/inspections", (route) =>
+    route.request().method() === "POST" && calls++ === 0
+      ? route.fulfill({ status: 503, contentType: "application/json", body: '{"detail":"job queue unavailable; retry later"}' })
+      : route.continue());
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await page.waitForTimeout(2000);
+  await page.getByRole("button", { name: /Stop and upload/ }).click();
+  await expect(page.getByText("job queue unavailable; retry later")).toBeVisible();
+  await page.getByRole("button", { name: "Retry upload" }).click();
+  await expect(page).toHaveURL(/\/inspections\/\d+$/);
+});

@@ -62,3 +62,17 @@ describe("api", () => {
     expect(err.message).toBe("wrong password");
   });
 });
+
+import { safeNext } from "./api";
+
+describe("safeNext", () => {
+  const origin = "http://hotel.local";
+  it("keeps same-site paths", () => {
+    expect(safeNext("/rooms/3?x=1#f", origin)).toBe("/rooms/3?x=1#f");
+  });
+  it("refuses anything that leaves the site", () => {
+    for (const bad of ["//evil.com", "/\\evil.com", "/\t/evil.com", "https://evil.com", "javascript:alert(1)", null, ""]) {
+      expect(safeNext(bad, origin)).toBe("/");
+    }
+  });
+});

@@ -140,7 +140,7 @@ export function ReviewScreen() {
 
       <ol className="mt-4 space-y-5">
         {toReview.map((f) => (
-          <FindingCard key={f.id} f={f} locked={locked} onDecide={decide} />
+          <FindingCard key={f.id} f={f} locked={locked || downloading} onDecide={decide} />
         ))}
       </ol>
 

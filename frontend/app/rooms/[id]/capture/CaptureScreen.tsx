@@ -32,6 +32,8 @@ export function CaptureScreen() {
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
+  const pending = useRef<{ file: Blob; name: string } | null>(null); // kept until the upload succeeds
+  const [canRetry, setCanRetry] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -52,9 +54,22 @@ export function CaptureScreen() {
       .catch(() => setMode("fallback"));
     return () => {
       cancelled = true;
+      const rec = recorderRef.current;
+      if (rec && rec.state !== "inactive") {
+        rec.onstop = null; // leaving the page discards the take; never upload a partial video
+        rec.ondataavailable = null;
+        rec.stop();
+      }
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
+
+  useEffect(() => {
+    if (!recording && !uploading && !canRetry) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, [recording, uploading, canRetry]);
 
   useEffect(() => {
     if (!recording) return;
@@ -63,7 +78,9 @@ export function CaptureScreen() {
   }, [recording]);
 
   async function upload(file: Blob, name: string) {
+    pending.current = { file, name };
     setUploading(true);
+    setCanRetry(false);
     setError(null);
     const fd = new FormData();
     fd.append("stage", stage);
@@ -72,8 +89,9 @@ export function CaptureScreen() {
       const r = await api<{ id: number }>(`/rooms/${id}/inspections`, { method: "POST", body: fd });
       router.push(`/inspections/${r.id}`);
     } catch (e) {
-      setError(errText(e));
+      setError(`${errText(e)} The recording is kept on this page.`);
       setUploading(false);
+      setCanRetry(true);
     }
   }
 
@@ -141,9 +159,12 @@ export function CaptureScreen() {
           </ol>
 
           <div className="mt-4 flex flex-wrap gap-2">
+            {canRetry && (
+              <button className="btn" onClick={() => upload(pending.current!.file, pending.current!.name)}>Retry upload</button>
+            )}
             {!recording ? (
-              <button className="btn" onClick={start} disabled={mode !== "live" || uploading}>
-                {uploading ? "Uploading video…" : "Start recording"}
+              <button className={canRetry ? "btn btn-quiet" : "btn"} onClick={start} disabled={mode !== "live" || uploading}>
+                {uploading ? "Uploading video…" : canRetry ? "Record again" : "Start recording"}
               </button>
             ) : (
               <>
