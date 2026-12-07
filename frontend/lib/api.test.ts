@@ -33,7 +33,7 @@ describe("api", () => {
 
   it("surfaces the backend detail text", async () => {
     respond(409, { detail: "review every finding before generating the report" });
-    const err = await api("/x").catch((e) => e);
+    const err = (await api("/x").catch((e: unknown) => e)) as ApiError;
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(409);
     expect(err.message).toBe("review every finding before generating the report");
@@ -41,7 +41,7 @@ describe("api", () => {
 
   it("joins validation error messages", async () => {
     respond(422, { detail: [{ msg: "Field required", loc: ["body", "name"] }, { msg: "too long", loc: ["body", "x"] }] });
-    const err = await api("/x").catch((e) => e);
+    const err = (await api("/x").catch((e: unknown) => e)) as ApiError;
     expect(err.message).toBe("name: Field required; x: too long");
   });
 
@@ -57,7 +57,7 @@ describe("api", () => {
     respond(401, { detail: "wrong password" });
     const assign = vi.fn();
     vi.stubGlobal("location", { pathname: "/login", search: "", assign });
-    const err = await api("/auth/login", { method: "POST", body: { password: "x" } }).catch((e) => e);
+    const err = (await api("/auth/login", { method: "POST", body: { password: "x" } }).catch((e: unknown) => e)) as ApiError;
     expect(assign).not.toHaveBeenCalled();
     expect(err.message).toBe("wrong password");
   });
