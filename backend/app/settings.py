@@ -34,3 +34,18 @@ def get_settings() -> Settings:
     if not s.staff_password or len(s.secret_key) < 16:
         raise RuntimeError("Set STAFF_PASSWORD and SECRET_KEY (>= 16 chars) in the environment")
     return s
+
+
+_current: Settings | None = None
+
+
+def set_current(s: Settings) -> None:
+    global _current
+    _current = s
+
+
+def current() -> Settings:
+    """Settings of the running app (also used by background jobs, which have no request)."""
+    if _current is None:
+        set_current(get_settings())
+    return _current
