@@ -1,4 +1,4 @@
-"""FastAPI application factory. Run: uvicorn app.main:app"""
+"""FastAPI application factory. Run: uvicorn --factory app.main:create_app"""
 from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -25,8 +25,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     return app
 
-
-def __getattr__(name):  # lazy module-level `app` for uvicorn, so importing tests do not need env vars
-    if name == "app":
-        return create_app()
-    raise AttributeError(name)
