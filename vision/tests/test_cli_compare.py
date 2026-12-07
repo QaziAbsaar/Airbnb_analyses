@@ -41,3 +41,15 @@ def test_cli_compare_reports_missing(tmp_path, scene, monkeypatch, capsys):
     assert [(d["view_id"], d["type"], d["label"], d["severity"]) for d in data] == [("bed", "missing", "bedside_lamp", "high")]
     out, err = capsys.readouterr()
     assert "bath" in err and "missing" in out
+
+
+def test_cli_view_without_after_is_not_verifiable(tmp_path, scene, monkeypatch):
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.mkdir(); after.mkdir()
+    marked = scene(seed=2); marked[0, 0] = (0, 0, 255)
+    cv2.imwrite(str(before / "bath.png"), marked)
+    monkeypatch.setattr(cli, "_load_detector", lambda args: MarkerDetector())
+    out_json = tmp_path / "f.json"
+    cli.main(["compare", "--before", str(before), "--after", str(after), "--weights", "x.pt", "--json", str(out_json)])
+    data = json.loads(out_json.read_text())
+    assert [(d["view_id"], d["type"]) for d in data] == [("bath", "not_verifiable")]

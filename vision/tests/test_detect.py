@@ -29,3 +29,11 @@ def test_yolo_detector_smoke():
     from roomcheck.detect import YoloDetector
     dets = YoloDetector("yolo11n.pt")(np.zeros((640, 640, 3), np.uint8))
     assert isinstance(dets, list)
+
+
+def test_crop_box_on_edge_is_not_empty():
+    from roomcheck.embed import crop_box
+    img = np.zeros((100, 200, 3), np.uint8)
+    for b in [BBox(200, 50, 200, 60), BBox(250, 150, 260, 160), BBox(-5, -5, 0, 0)]:
+        c = crop_box(img, b)
+        assert c.shape[0] >= 1 and c.shape[1] >= 1

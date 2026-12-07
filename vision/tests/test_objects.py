@@ -43,7 +43,7 @@ def test_new_item():
 
 
 def test_label_mismatch_not_paired():
-    f = compare_objects("v", [det("tv", 100, 100)], [det("mirror", 100, 100)], ok_align())
+    f = compare_objects("v", [det("tv", 100, 100)], [det("mirror", 600, 300)], ok_align())
     assert types(f) == [("mirror", "new_item"), ("tv", "missing")]
 
 
@@ -98,3 +98,17 @@ def test_new_item_outside_before_view_not_reported():
     cov = np.ones((720, 1280), bool)
     f = compare_objects("v", [], [det("towel", 400, 100)], ok_align(H=H, coverage=cov))
     assert f == []
+
+
+def test_low_score_before_not_new_item():
+    f = compare_objects("v", [det("tv", 100, 100, score=0.30)], [det("tv", 100, 100, score=0.60)], ok_align())
+    assert all(x.type != T.NEW_ITEM for x in f)
+
+
+def test_weak_before_unpaired_is_dropped():
+    assert compare_objects("v", [det("tv", 100, 100, score=0.30)], [], ok_align()) == []
+
+
+def test_label_swap_same_place_not_missing():
+    f = compare_objects("v", [det("kettle", 100, 100)], [det("mug", 105, 100)], ok_align())
+    assert types(f) == [("kettle", "not_verifiable")]

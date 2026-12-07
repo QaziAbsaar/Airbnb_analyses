@@ -35,3 +35,4 @@ W_POS = 0.5
 W_EMB = 0.5
 MATCH_COST_MAX = 0.8
 COVER_MIN = 0.9  # box must be >= 90% visible in both views to call it missing
+RELABEL_IOU = 0.5  # unpaired before/after boxes overlapping this much = detector relabelled it, not missing

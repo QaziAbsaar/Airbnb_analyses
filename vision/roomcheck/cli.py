@@ -13,6 +13,7 @@ from .frames import sample_frames
 from .keyframes import missing_views, select_keyframes
 from .objects import compare_objects
 from .report_json import findings_to_json
+from .types import Alignment
 
 _IMG_EXT = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp"}
 
@@ -73,7 +74,9 @@ def _compare(args: argparse.Namespace) -> int:
     findings = []
     for view_id, b_img in before.items():
         if view_id not in after:
-            print(f"warning: view '{view_id}' has no AFTER keyframe; skipped", file=sys.stderr)
+            # Never drop a view silently: every BEFORE object in it is reported as not verifiable.
+            print(f"warning: view '{view_id}' has no AFTER keyframe; its objects are not verifiable", file=sys.stderr)
+            findings += compare_objects(view_id, detector(b_img), [], Alignment(None, 0, None, None, ok=False))
             continue
         a_img = after[view_id]
         b_dets, a_dets = detector(b_img), detector(a_img)
