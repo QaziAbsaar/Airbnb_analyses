@@ -1,10 +1,75 @@
 # RoomCheck — AI-Powered Property Inspection and Damage Detection
 
+<p align="center">
+  <img src="docs/images/workflow.svg" alt="Workflow: record a guided video, pick a sharp frame per viewpoint, align and compare, staff confirm or reject, PDF report" width="900">
+</p>
+
 FYP (BS Artificial Intelligence, PAF-IAST). Staff record a short guided video of a hotel / guest-house room before
 check-in and after check-out. The system picks one sharp keyframe per reference viewpoint, compares before vs after,
 and reports **missing, moved and new items** and **visible damage**, each with a confidence score and severity.
 Staff confirm or reject every finding, then download a PDF report.
 AI output is decision support, never proof of guest responsibility.
+
+## See it working
+
+<p align="center">
+  <img src="docs/images/demo-review.gif" alt="Staff sign in, open room 204, confirm a missing lamp with a note, reject a false stain, and download the report, which locks the decisions" width="800">
+</p>
+
+<table>
+  <tr>
+    <td width="68%"><img src="docs/images/review-desktop.png" alt="Review page: before and after crops of a missing bedside lamp, severity bar, AI confidence, Confirm and Reject buttons"></td>
+    <td width="32%"><img src="docs/images/room-phone.png" alt="Room page on a phone: brass room plaque, record buttons, reference photo for each viewpoint"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Review: every finding shows the same spot before and after</sub></td>
+    <td align="center"><sub>Room on a phone: one reference photo per viewpoint</sub></td>
+  </tr>
+</table>
+
+## How it works
+
+```mermaid
+flowchart LR
+    phone["Phone browser<br/>guided capture + review"] -->|/api, /media| next["Next.js web app"]
+    next -->|proxy| api["FastAPI"]
+    api --> db[("PostgreSQL")]
+    api -->|jobs| q[("Redis queue")]
+    q --> worker["Worker"]
+    worker --> vision["roomcheck vision"]
+    api --> media[("Media files<br/>videos, keyframes")]
+    worker --> media
+    api --> pdf["PDF report"]
+```
+
+Inside the worker, one comparison runs per pair of videos:
+
+```mermaid
+flowchart TD
+    V["Before video + after video"] --> K["Keyframes<br/>ORB + RANSAC match to each reference photo,<br/>sharpest frame per viewpoint"]
+    K --> A["Align after to before<br/>homography, coverage mask, lighting normalised"]
+    A --> O["Objects<br/>YOLO-World detect, Hungarian pairing<br/>missing / moved / new"]
+    A --> S["Surfaces<br/>DINOv2 patch change map,<br/>damage classifier"]
+    O --> F["Findings with confidence + severity"]
+    S --> F
+    F --> RStaff review
+    R -->|confirmed| P["PDF report"]
+    R -->|rejected| X["Left out of the report"]
+```
+
+Every finding goes through the same review states. Downloading the report locks them:
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: AI finding
+    [*] --> confirmed: unchanged item
+    pending --> confirmed: Confirm
+    pending --> rejected: Reject
+    confirmed --> rejected: change mind
+    rejected --> confirmed: change mind
+    confirmed --> locked: report downloaded
+    rejected --> locked: report downloaded
+```
 
 ## Layout
 
@@ -12,8 +77,10 @@ AI output is decision support, never proof of guest responsibility.
 |---|---|
 | `vision/` | `roomcheck` Python package: all AI logic + `roomcheck` CLI |
 | `backend/` | FastAPI API: rooms, uploads, background jobs, review, PDF report |
+| `frontend/` | Next.js staff web app: guided capture, review, report download |
 | `scripts/` | autolabel, detector / damage-classifier training, synthetic pairs |
 | `docs/superpowers/plans/` | roadmap and per-phase plans |
+| `docs/images/` | README visuals (regenerate the demo: `PW_VIDEO=1 npx playwright test --project=desktop demo`) |
 
 ## Command line (no server)
 

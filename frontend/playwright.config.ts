@@ -14,6 +14,7 @@ export default defineConfig({
     channel: "chrome",
     launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
     permissions: ["camera"],
+    video: process.env.PW_VIDEO ? { mode: "on", size: { width: 1280, height: 900 } } : "off",
   },
   projects: [
     { name: "desktop", use: { viewport: { width: 1280, height: 900 } } },
