@@ -1,0 +1,8 @@
+data/
+__pycache__/
+.venv/
+*.mp4
+node_modules/
+.superpowers/
+*.egg-info/
+.pytest_cache/
