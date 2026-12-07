@@ -180,12 +180,12 @@ function FindingCard({ f, locked, onDecide }: {
       <div className="flex flex-wrap items-baseline justify-between gap-2 pl-2">
         <h3 className="text-lg font-bold">{title}</h3>
         <p className="text-sm">
-          <span className="font-semibold capitalize" style={{ color }}>{f.severity ? `${f.severity} severity` : "No severity"}</span>
+          <span className="font-semibold" style={{ color }}>{f.severity ? `${f.severity[0].toUpperCase()}${f.severity.slice(1)} severity` : "No severity"}</span>
           <span className="ml-3 text-muted">AI confidence {Math.round(f.confidence * 100)}%</span>
           <span className="ml-3 text-muted">View {f.view_id}</span>
         </p>
       </div>
-      <div className="mt-3 grid gap-3 pl-2 sm:grid-cols-2">
+      <div className="mt-3 grid grid-cols-2 gap-3 pl-2">
         <Evidence url={f.before_url} box={f.box_before} label="Before (check-in)" tone="var(--color-ok)" />
         <Evidence url={f.after_url} box={f.box_after} label="After (check-out)" tone={color} />
       </div>
@@ -198,7 +198,7 @@ function FindingCard({ f, locked, onDecide }: {
         )}
         {!locked && (
           <div className="flex flex-wrap items-end gap-2">
-            <label className="min-w-48 flex-1">
+            <label className="w-full sm:w-auto sm:min-w-48 sm:flex-1">
               <span className="sr-only">Note for {title}</span>
               <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder="Note (optional), e.g. checked on site" className="field" />
             </label>
