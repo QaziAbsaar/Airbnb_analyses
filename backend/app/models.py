@@ -41,6 +41,7 @@ class Inspection(Base):
     missing_views: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     keyframes: Mapped[list["Keyframe"]] = relationship(order_by="Keyframe.view_id")
+    room: Mapped[Room] = relationship()
 
 
 class Keyframe(Base):

@@ -1,11 +1,13 @@
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
+import cv2
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from .. import jobs, storage
+from .. import jobs, report, storage
 from ..db import get_session
 from ..models import Comparison, FindingRow
 from .inspections import get_inspection
@@ -94,3 +96,22 @@ def review_finding(finding_id: int, body: Review, db: DB):
     f.reviewed_at = datetime.now(timezone.utc)
     db.commit()
     return {"id": f.id, "review_status": f.review_status}
+
+
+@router.get("/comparisons/{comparison_id}/report.pdf")
+def comparison_report(comparison_id: int, db: DB):
+    c = get_comparison(db, comparison_id)
+    if c.status != "done":
+        raise HTTPException(409, "comparison has not finished")
+    if any(f.review_status == "pending" for f in c.findings):
+        raise HTTPException(409, "review every finding before generating the report")
+
+    def imgs(insp):
+        return {k.view_id: cv2.imread(str(storage.abs_path(k.image_path))) for k in insp.keyframes}
+
+    confirmed = [finding_out(f, {}, {}) for f in c.findings if f.review_status == "confirmed" and f.type != "unchanged"]
+    confirmed.sort(key=lambda f: (_SEV.get(f["severity"], 3), -f["confidence"]))
+    pdf = report.build_report(c.before.room.name, comparison_out(c), confirmed,
+                              imgs(c.before), imgs(c.after), comparison_missing_views(c))
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="inspection-{c.id}.pdf"'})
