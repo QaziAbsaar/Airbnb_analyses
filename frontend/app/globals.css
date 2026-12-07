@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+@theme {
+  --color-corridor: #0e3b3c;
+  --color-corridor-2: #155153;
+  --color-brass: #b08a3e;
+  --color-brass-light: #d9bf86;
+  --color-linen: #f6f7f4;
+  --color-ink: #172022;
+  --color-muted: #5b6b6e;
+  --color-line: #d8ddd9;
+  --color-high: #b3261e;
+  --color-medium: #a15c00;
+  --color-low: #4e6a70;
+  --color-ok: #2f6b3a;
+  --font-sans: var(--font-archivo), system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-linen);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-brass);
+  outline-offset: 2px;
+}
+
+/* Door plaque: the one loud element. Wide, heavy Archivo on brushed brass. */
+.plaque {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.35em 0.8em 0.4em;
+  border-radius: 6px;
+  background: linear-gradient(160deg, #cfae6a 0%, #b08a3e 55%, #94722f 100%);
+  color: #2b1f08;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -2px 0 rgb(0 0 0 / 0.18);
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+.wide {
+  font-stretch: 125%;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border-radius: 6px;
+  font-weight: 600;
+  background: var(--color-corridor);
+  color: white;
+}
+.btn:hover:not(:disabled) {
+  background: var(--color-corridor-2);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn-quiet {
+  background: transparent;
+  color: var(--color-corridor);
+  box-shadow: inset 0 0 0 1.5px var(--color-corridor);
+}
+.btn-quiet:hover:not(:disabled) {
+  background: rgb(14 59 60 / 0.06);
+}
+
+.field {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.8rem;
+  border-radius: 6px;
+  border: 1.5px solid var(--color-line);
+  background: white;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
