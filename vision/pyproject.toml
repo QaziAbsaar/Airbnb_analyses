@@ -16,3 +16,6 @@ packages = ["roomcheck"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[project.scripts]
+roomcheck = "roomcheck.cli:main"
