@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { use, useEffect, useRef, useState } from "react";
+import { browser } from "react-dom";
 import { ErrorNote, errText, Loading } from "@/components/ui";
 import { api } from "@/lib/api";
 import { nextView, pickMimeType } from "@/lib/capture";
@@ -10,11 +11,17 @@ import type { Room } from "@/lib/types";
 
 type Mode = "starting" | "live" | "fallback";
 
+const canRecord = () =>
+  !!navigator.mediaDevices?.getUserMedia &&
+  typeof MediaRecorder !== "undefined" &&
+  pickMimeType((t) => MediaRecorder.isTypeSupported(t)) !== null;
+
 export function CaptureScreen() {
+  use(browser("Camera access only exists in the browser."));
   const { id } = useParams<{ id: string }>();
   const stage = useSearchParams().get("stage") === "after" ? "after" : "before";
   const [room, setRoom] = useState<Room | null>(null);
-  const [mode, setMode] = useState<Mode>("starting");
+  const [mode, setMode] = useState<Mode>(() => (canRecord() ? "starting" : "fallback"));
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [done, setDone] = useState<string[]>([]);
@@ -25,18 +32,15 @@ export function CaptureScreen() {
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
+  const router = useRouter();
 
   useEffect(() => {
     api<Room>(`/rooms/${id}`).then(setRoom, (e) => setError(errText(e)));
   }, [id]);
 
   useEffect(() => {
+    if (!canRecord()) return;
     let cancelled = false;
-    const canRecord = typeof MediaRecorder !== "undefined" && pickMimeType((t) => MediaRecorder.isTypeSupported(t));
-    if (!navigator.mediaDevices?.getUserMedia || !canRecord) {
-      setMode("fallback");
-      return;
-    }
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
       .then((stream) => {
@@ -66,7 +70,7 @@ export function CaptureScreen() {
     fd.append("video", file, name);
     try {
       const r = await api<{ id: number }>(`/rooms/${id}/inspections`, { method: "POST", body: fd });
-      location.assign(`/inspections/${r.id}`);
+      router.push(`/inspections/${r.id}`);
     } catch (e) {
       setError(errText(e));
       setUploading(false);

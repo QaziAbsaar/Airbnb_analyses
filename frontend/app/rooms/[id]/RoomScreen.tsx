@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorNote, errText, Loading, Section } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -16,6 +16,7 @@ export function RoomScreen() {
   const [comparisons, setComparisons] = useState<Comparison[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const router = useRouter();
 
   const load = useCallback(async () => {
     try {
@@ -33,6 +34,7 @@ export function RoomScreen() {
   }, [id]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async fetch; state is set after the await
     load();
   }, [load]);
 
@@ -64,7 +66,7 @@ export function RoomScreen() {
     setBusy("compare");
     try {
       const c = await api<{ id: number }>("/comparisons", { method: "POST", body: { before_id: pair.before, after_id: pair.after } });
-      location.assign(`/comparisons/${c.id}`);
+      router.push(`/comparisons/${c.id}`);
     } catch (e) {
       setError(errText(e));
       setBusy(null);

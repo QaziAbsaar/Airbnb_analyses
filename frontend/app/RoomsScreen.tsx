@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ErrorNote, errText, Loading } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -12,6 +13,7 @@ type Row = Room & { inspections: Inspection[] };
 export function RoomsScreen() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
 
   async function load() {
     try {
@@ -24,6 +26,7 @@ export function RoomsScreen() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async fetch; state is set after the await
     load();
   }, []);
 
@@ -31,7 +34,7 @@ export function RoomsScreen() {
     setError(null);
     try {
       const room = await api<Room>("/rooms", { method: "POST", body: { name: String(form.get("name")).trim() } });
-      location.assign(`/rooms/${room.id}`);
+      router.push(`/rooms/${room.id}`);
     } catch (e) {
       setError(errText(e));
     }
