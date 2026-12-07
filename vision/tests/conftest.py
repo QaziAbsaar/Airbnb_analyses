@@ -33,3 +33,16 @@ def scene():
 @pytest.fixture
 def shift():
     return shift_image
+
+
+def write_video_file(path, frames, fps: float = 30) -> None:
+    h, w = frames[0].shape[:2]
+    vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    for f in frames:
+        vw.write(f)
+    vw.release()
+
+
+@pytest.fixture
+def write_video():
+    return write_video_file
