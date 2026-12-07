@@ -12,7 +12,20 @@ def settings(tmp_path):
 
 
 @pytest.fixture
-def app(settings):
+def fake_models(monkeypatch):
+    """Models used by background jobs; tests may replace .detector etc."""
+    from roomcheck.detect import FakeDetector
+    from roomcheck.surface import PixelChange
+
+    from app import ml
+
+    models = ml.Models(detector=FakeDetector([]), change_model=PixelChange(), damage_clf=None, embedder=None)
+    monkeypatch.setattr(ml, "get_models", lambda: models)
+    return models
+
+
+@pytest.fixture
+def app(settings, fake_models):
     return create_app(settings)
 
 
@@ -58,3 +71,21 @@ def make_room(client):
             assert r.status_code == 200, r.text
         return room
     return _make
+
+
+def video_bytes(tmp_path, seeds, n=12, name="v.mp4") -> bytes:
+    """mp4 whose frames are the synthetic rooms for `seeds`, n frames each."""
+    frames = [vision.make_scene(seed=s) for s in seeds for _ in range(n)]
+    p = tmp_path / name
+    vision.write_video_file(p, frames, fps=12)
+    return p.read_bytes()
+
+
+@pytest.fixture
+def upload_video(client, tmp_path):
+    def _up(room_id, stage, seeds):
+        r = client.post(f"/rooms/{room_id}/inspections", data={"stage": stage},
+                        files={"video": ("v.mp4", video_bytes(tmp_path, seeds), "video/mp4")})
+        assert r.status_code == 202, r.text
+        return client.get(f"/inspections/{r.json()['id']}").json()
+    return _up
