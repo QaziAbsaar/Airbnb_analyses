@@ -61,6 +61,7 @@ class Comparison(Base):
     status: Mapped[str] = mapped_column(String(20), default="queued")
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # reviews locked after
     before: Mapped[Inspection] = relationship(foreign_keys=[before_id])
     after: Mapped[Inspection] = relationship(foreign_keys=[after_id])
     findings: Mapped[list["FindingRow"]] = relationship(order_by="FindingRow.id")

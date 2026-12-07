@@ -44,7 +44,25 @@ def upload_inspection(room_id: int, stage: Annotated[Literal["before", "after"],
         shutil.copyfileobj(video.file, f, 1024 * 1024)  # stream: phone videos can be hundreds of MB
     insp.video_path = str(dest.relative_to(storage.root()))
     db.commit()
-    jobs.enqueue(background, jobs.extract_keyframes, insp.id)
+    jobs.submit(background, db, insp, jobs.extract_keyframes)
+    return {"id": insp.id, "status": insp.status}
+
+
+@router.get("/rooms/{room_id}/inspections")
+def list_room_inspections(room_id: int, db: DB):
+    room = get_room(db, room_id)
+    rows = db.query(Inspection).filter_by(room_id=room.id).order_by(Inspection.id.desc())
+    return [inspection_out(i) for i in rows]
+
+
+@router.post("/inspections/{inspection_id}/retry", status_code=202)
+def retry_inspection(inspection_id: int, db: DB, background: BackgroundTasks):
+    insp = get_inspection(db, inspection_id)
+    if insp.status != "failed":
+        raise HTTPException(409, "only failed inspections can be retried")
+    insp.status, insp.error = "queued", None
+    db.commit()
+    jobs.submit(background, db, insp, jobs.extract_keyframes)
     return {"id": insp.id, "status": insp.status}
 
 

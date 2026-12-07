@@ -15,15 +15,24 @@ x-app: &app
     - media:/media
     - models:/root/.cache          # torch hub (DINOv2) + model downloads survive rebuilds
     - ./models:/srv/backend/models # put fine-tuned weights here, e.g. RC_WEIGHTS=models/best.pt
-  depends_on: [db, redis]
+  restart: unless-stopped
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
 
 services:
   db:
     image: postgres:16
     environment: { POSTGRES_USER: roomcheck, POSTGRES_PASSWORD: roomcheck, POSTGRES_DB: roomcheck }
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roomcheck -d roomcheck"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
   redis:
     image: redis:7
+    restart: unless-stopped
   api:
     <<: *app
     ports: ["8000:8000"]

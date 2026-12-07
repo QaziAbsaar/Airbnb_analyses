@@ -21,6 +21,37 @@ def enqueue(background: BackgroundTasks, fn, *args) -> None:
         background.add_task(fn, *args)
 
 
+STALE_AFTER_H = 2  # > RQ job_timeout (1 h): anything older still queued/processing was interrupted
+
+
+def fail_stale_jobs() -> None:
+    """On startup: jobs whose process died (OOM, restart) would otherwise stay queued/processing forever."""
+    from datetime import datetime, timedelta, timezone
+
+    from .models import Comparison
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=STALE_AFTER_H)
+    with db.SessionLocal() as s:
+        for model in (Inspection, Comparison):
+            for row in s.query(model).filter(model.status.in_(["queued", "processing"])):
+                created = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=timezone.utc)
+                if created < cutoff:
+                    row.status, row.error = "failed", "interrupted (worker stopped); use retry"
+        s.commit()
+
+
+def submit(background: BackgroundTasks, s, record, fn) -> None:
+    """Enqueue fn(record.id); if the queue is unreachable mark the record failed and answer 503."""
+    from fastapi import HTTPException
+
+    try:
+        enqueue(background, fn, record.id)
+    except Exception as e:  # noqa: BLE001
+        record.status, record.error = "failed", f"could not queue job: {e}"
+        s.commit()
+        raise HTTPException(503, "job queue unavailable; retry later")
+
+
 def _ensure_db() -> None:
     if db.SessionLocal.kw.get("bind") is None:  # RQ worker process
         db.init_db(current().database_url)

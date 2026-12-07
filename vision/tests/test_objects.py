@@ -112,3 +112,12 @@ def test_weak_before_unpaired_is_dropped():
 def test_label_swap_same_place_not_missing():
     f = compare_objects("v", [det("kettle", 100, 100)], [det("mug", 105, 100)], ok_align())
     assert types(f) == [("kettle", "not_verifiable")]
+
+
+def test_missing_and_new_get_expected_location_on_other_frame():
+    H = np.array([[1, 0, 50], [0, 1, 0], [0, 0, 1]], float)  # after -> before: +50 px
+    f = compare_objects("v", [det("tv", 400, 100)], [det("towel", 700, 300)], ok_align(H=H))
+    missing = next(x for x in f if x.type == T.MISSING)
+    new = next(x for x in f if x.type == T.NEW_ITEM)
+    assert missing.box_after == BBox(350, 100, 450, 200)   # where the tv should be in the AFTER frame
+    assert new.box_before == BBox(750, 300, 850, 400)      # where the towel would be in the BEFORE frame

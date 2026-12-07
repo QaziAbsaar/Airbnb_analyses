@@ -49,6 +49,7 @@ photo per viewpoint) → `POST /rooms/{id}/inspections` (stage `before`, video) 
 STAFF_PASSWORD=change-me SECRET_KEY=$(openssl rand -hex 16) docker compose up --build
 ```
 
+Set `FRONTEND_ORIGIN` (e.g. `http://localhost:3000`) if the web app runs on another origin.
 Put fine-tuned weights in `./models/` and set e.g. `RC_WEIGHTS=models/best.pt RC_OPEN_VOCAB=0`.
 
 | Env var | Default | Meaning |

@@ -1,6 +1,8 @@
 """PDF inspection report (ReportLab): confirmed findings only, with annotated before/after evidence."""
 from collections import Counter
+from datetime import datetime, timezone
 from io import BytesIO
+from xml.sax.saxutils import escape as esc
 
 import cv2
 import numpy as np
@@ -43,8 +45,9 @@ def build_report(room_name: str, comparison: dict, findings: list[dict], before_
     doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=15 * mm,
                             bottomMargin=15 * mm, title=f"Inspection report - {room_name}", pageCompression=0)
     story = [Paragraph("Room Inspection Report", H1),
-             Paragraph(f"Room: <b>{room_name}</b> &nbsp; | &nbsp; Comparison #{comparison['id']} &nbsp; | &nbsp; "
-                       f"Created: {comparison['created_at'][:16].replace('T', ' ')} UTC", BODY),
+             Paragraph(f"Room: <b>{esc(room_name)}</b> &nbsp; | &nbsp; Comparison #{comparison['id']} &nbsp; | &nbsp; "
+                       f"Created: {comparison['created_at'][:16].replace('T', ' ')} UTC &nbsp; | &nbsp; Report generated: "
+                       f"{datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC", BODY),
              Spacer(1, 6)]
 
     sev = Counter(f["severity"] or "-" for f in findings)
@@ -62,14 +65,15 @@ def build_report(room_name: str, comparison: dict, findings: list[dict], before_
     if not findings:
         story.append(Paragraph("No issues were confirmed for this stay.", BODY))
     for n, f in enumerate(findings, 1):
-        head = (f"<b>{n}. {f['type'].replace('_', ' ').title()}: {f['label']}</b> &nbsp; view <i>{f['view_id']}</i> &nbsp; "
+        head = (f"<b>{n}. {f['type'].replace('_', ' ').title()}: {esc(f['label'])}</b> &nbsp; view <i>{esc(f['view_id'])}</i> &nbsp; "
                 f"severity <b>{f['severity'] or '-'}</b> &nbsp; AI confidence {f['confidence']:.2f}")
-        note = f"Reviewer note: {f['reviewer_note']}" if f.get("reviewer_note") else "Reviewer note: -"
+        note = f"Reviewer note: {esc(f['reviewer_note'])}" if f.get("reviewer_note") else "Reviewer note: -"
         reviewed = (f["reviewed_at"] or "")[:16].replace("T", " ")
         pics = Table([[Paragraph("Before (check-in)", SMALL), Paragraph("After (check-out)", SMALL)],
-                      # missing items have no AFTER box (and new items no BEFORE box): show the same spot instead
-                      [_evidence(before_imgs.get(f["view_id"]), f["box_before"] or f["box_after"], (0, 160, 0)),
-                       _evidence(after_imgs.get(f["view_id"]), f["box_after"] or f["box_before"], (0, 0, 220))]],
+                      # boxes are per-frame (vision projects missing/new items onto the other frame when aligned);
+                      # without a box the whole frame is shown
+                      [_evidence(before_imgs.get(f["view_id"]), f["box_before"], (0, 160, 0)),
+                       _evidence(after_imgs.get(f["view_id"]), f["box_after"], (0, 0, 220))]],
                      colWidths=[88 * mm, 88 * mm])
         pics.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
         story.append(KeepTogether([Paragraph(head, BODY), Paragraph(f"{note} &nbsp; (confirmed {reviewed} UTC)", SMALL),

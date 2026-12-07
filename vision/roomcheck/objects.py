@@ -45,6 +45,7 @@ def compare_objects(view_id: str, before: list[Detection], after: list[Detection
     h, w = align.coverage.shape[:2]
     diag = math.hypot(w, h)
     proj = [project_box(a.box, align.H) for a in after]
+    H_inv = np.linalg.inv(align.H)
     proj_c = [center(p) for p in proj]
 
     pairs: list[tuple[int, int]] = []
@@ -74,9 +75,12 @@ def compare_objects(view_id: str, before: list[Detection], after: list[Detection
             continue
         cover = coverage_frac(b.box, align.coverage)
         t = FindingType.MISSING if cover >= config.COVER_MIN else FindingType.NOT_VERIFIABLE
-        findings.append(_finding(view_id, t, b, None, cover=cover))
+        # box_after = where the item should appear in the AFTER frame (evidence crop of the empty spot)
+        findings.append(_finding(view_id, t, b, None, cover=cover, box_after=project_box(b.box, H_inv)))
     for j, a in enumerate(after):
         # Only "new" if BEFORE actually showed that spot; otherwise it cannot be verified, so skip it.
         if j not in paired_a and a.score >= config.DET_SCORE_MIN and coverage_frac(proj[j], align.coverage) >= config.COVER_MIN:
-            findings.append(_finding(view_id, FindingType.NEW_ITEM, None, a, box_after=a.box))
+            f = _finding(view_id, FindingType.NEW_ITEM, None, a, box_after=a.box)
+            f.box_before = proj[j]  # where the item now sits, in BEFORE coords (spot was empty then)
+            findings.append(f)
     return findings

@@ -15,6 +15,7 @@ class Settings:
     change: str = "dino"
     damage_weights: str | None = None
     embed: bool = False
+    frontend_origin: str | None = None  # set when the web app runs on another origin (CORS)
 
 
 def get_settings() -> Settings:
@@ -30,6 +31,7 @@ def get_settings() -> Settings:
         change=env.get("RC_CHANGE", "dino"),
         damage_weights=env.get("RC_DAMAGE_WEIGHTS") or None,
         embed=env.get("RC_EMBED", "0") == "1",
+        frontend_origin=env.get("FRONTEND_ORIGIN") or None,
     )
     if not s.staff_password or len(s.secret_key) < 16:
         raise RuntimeError("Set STAFF_PASSWORD and SECRET_KEY (>= 16 chars) in the environment")
