@@ -17,3 +17,9 @@ def write_data_yaml(root: Path, classes: list[str]) -> Path:
     p = root / "data.yaml"
     p.write_text("\n".join(lines) + "\n")
     return p
+
+
+def from_yolo_line(line: str, w: int, h: int) -> tuple[int, BBox]:
+    c, cx, cy, bw, bh = line.split()
+    cx, cy, bw, bh = float(cx) * w, float(cy) * h, float(bw) * w, float(bh) * h
+    return int(c), BBox(round(cx - bw / 2, 3), round(cy - bh / 2, 3), round(cx + bw / 2, 3), round(cy + bh / 2, 3))
