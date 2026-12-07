@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 
 from . import config
+from .matching import downscale_gray
 
 
 def _gray(img: np.ndarray) -> np.ndarray:
@@ -10,7 +11,9 @@ def _gray(img: np.ndarray) -> np.ndarray:
 
 
 def sharpness(img: np.ndarray) -> float:
-    return float(cv2.Laplacian(_gray(img), cv2.CV_64F).var())
+    """Laplacian variance at matching resolution, so the threshold means the same for 1080p and 4K."""
+    gray, _ = downscale_gray(img)
+    return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 
 def exposure_ok(img: np.ndarray) -> bool:

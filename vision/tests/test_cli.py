@@ -28,3 +28,15 @@ def test_cli_bad_input_exit_code(tmp_path, scene):
     refs.mkdir()
     cv2.imwrite(str(refs / "bed.png"), scene(seed=1))
     assert _run(tmp_path, refs) == 1  # video does not exist
+
+
+def test_cli_unreadable_ref_reported_missing(tmp_path, scene, write_video, capsys):
+    refs = tmp_path / "refs"
+    refs.mkdir()
+    cv2.imwrite(str(refs / "bed.png"), scene(seed=1))
+    (refs / "bath.jpg").write_bytes(b"corrupt")
+    (refs / "desk.heic").write_bytes(b"heic-bytes")
+    write_video(tmp_path / "v.mp4", [scene(seed=1)] * 30)
+    assert _run(tmp_path, refs) == 2
+    out, err = capsys.readouterr()
+    assert "missing: bath,desk" in out and "bath.jpg" in err and "desk.heic" in err

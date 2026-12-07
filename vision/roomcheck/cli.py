@@ -8,13 +8,22 @@ import cv2
 from .frames import sample_frames
 from .keyframes import missing_views, select_keyframes
 
-_IMG_EXT = {".jpg", ".jpeg", ".png"}
+_IMG_EXT = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp"}
 
 
 def _keyframes(args: argparse.Namespace) -> int:
-    refs = {p.stem: cv2.imread(str(p)) for p in sorted(Path(args.refs).glob("*")) if p.suffix.lower() in _IMG_EXT}
-    refs = {k: v for k, v in refs.items() if v is not None}
-    if not refs:
+    refs, unreadable = {}, []
+    for p in sorted(Path(args.refs).glob("*")):
+        if p.suffix.lower() not in _IMG_EXT:
+            continue
+        img = cv2.imread(str(p))
+        if img is None:
+            print(f"warning: cannot read reference {p.name} (convert HEIC to JPG); view '{p.stem}' counted as missing",
+                  file=sys.stderr)
+            unreadable.append(p.stem)
+        else:
+            refs[p.stem] = img
+    if not refs and not unreadable:
         print(f"error: no reference images in {args.refs}", file=sys.stderr)
         return 1
     try:
@@ -29,7 +38,7 @@ def _keyframes(args: argparse.Namespace) -> int:
         if kf is not None:
             cv2.imwrite(str(out / f"{view_id}.jpg"), kf.frame.image)
             print(f"{view_id}: frame {kf.frame.index} t={kf.frame.t:.2f}s inliers={kf.inliers} sharpness={kf.sharpness:.0f}")
-    missing = missing_views(sel)
+    missing = sorted(set(missing_views(sel)) | set(unreadable))
     print("missing: " + (",".join(missing) if missing else "none"))
     return 2 if missing else 0
 

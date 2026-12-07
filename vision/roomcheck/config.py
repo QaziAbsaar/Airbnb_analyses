@@ -2,6 +2,7 @@
 
 # Frame sampling
 SAMPLE_FPS = 4.0
+FRAME_MAX_SIDE = 1920  # sampled frames are capped to this (4K -> 1080p) to bound memory
 
 # Quality gate
 SHARPNESS_MIN = 100.0  # variance of Laplacian on grayscale

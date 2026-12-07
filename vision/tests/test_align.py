@@ -22,3 +22,13 @@ def test_lighting_normalised(scene):
 def test_unrelated_not_ok(scene):
     a = align(scene(seed=1), scene(seed=2))
     assert not a.ok and a.warped is None and a.coverage is None
+
+
+def test_aligns_different_resolutions(scene):
+    import cv2
+    after = scene(seed=1, w=1920, h=1080)
+    before = cv2.resize(after, (3840, 2160))
+    a = align(before, after)
+    assert a.ok and a.warped.shape == before.shape and a.coverage.mean() > 0.95
+    # H maps ORIGINAL after coords -> before coords (scale ~2)
+    assert abs(a.H[0, 0] - 2.0) < 0.1

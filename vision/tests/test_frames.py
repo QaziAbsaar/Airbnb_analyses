@@ -22,3 +22,12 @@ def test_unreadable_file_raises(tmp_path):
     p.write_bytes(b"not a video")
     with pytest.raises(ValueError):
         sample_frames(p)
+
+
+def test_large_frames_are_capped(tmp_path, scene, write_video):
+    import cv2
+    from roomcheck.config import FRAME_MAX_SIDE
+    p = tmp_path / "4k.mp4"
+    write_video(p, [cv2.resize(scene(), (3840, 2160))] * 4, fps=4)
+    out = sample_frames(p, fps=4)
+    assert len(out) == 4 and max(out[0].image.shape[:2]) == FRAME_MAX_SIDE

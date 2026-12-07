@@ -19,11 +19,15 @@ def normalize_lighting(src: np.ndarray, ref: np.ndarray) -> np.ndarray:
 
 
 def align(before: np.ndarray, after: np.ndarray) -> Alignment:
-    r = match(after, before)  # H: after -> before
+    # Bring AFTER to BEFORE's scale first, so different phones/resolutions still pass the sanity check.
+    s = max(before.shape[:2]) / max(after.shape[:2])
+    scaled = after if abs(s - 1) < 1e-3 else cv2.resize(after, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    r = match(scaled, before)  # H: scaled after -> before
     if r.H is None or r.inliers < config.MIN_INLIERS:
         return Alignment(None, r.inliers, None, None, ok=False)
     size = (before.shape[1], before.shape[0])
-    warped = cv2.warpPerspective(normalize_lighting(after, before), r.H, size)
-    ones = np.ones(after.shape[:2], np.uint8)
+    warped = cv2.warpPerspective(normalize_lighting(scaled, before), r.H, size)
+    ones = np.ones(scaled.shape[:2], np.uint8)
     coverage = cv2.warpPerspective(ones, r.H, size, flags=cv2.INTER_NEAREST) > 0
-    return Alignment(r.H, r.inliers, warped, coverage, ok=True)
+    H = r.H @ np.diag([s, s, 1.0])  # original AFTER coords -> BEFORE coords
+    return Alignment(H, r.inliers, warped, coverage, ok=True)

@@ -32,3 +32,13 @@ def test_select_handles_reference_resolution(scene):
 def test_select_empty_frames(scene):
     sel = select_keyframes([], {"bed": scene(seed=1), "desk": scene(seed=2)})
     assert missing_views(sel) == ["bed", "desk"]
+
+
+def test_features_computed_once_per_image(scene, monkeypatch):
+    import roomcheck.keyframes as kf
+    calls = []
+    real = kf.features
+    monkeypatch.setattr(kf, "features", lambda img: calls.append(1) or real(img))
+    frames = [fr(i, scene(seed=i)) for i in range(3)]
+    kf.select_keyframes(frames, {"a": scene(seed=0), "b": scene(seed=1)})
+    assert len(calls) == 5  # 3 frames + 2 refs, not 3 x 2 pairs
