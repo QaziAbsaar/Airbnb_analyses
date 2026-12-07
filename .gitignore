@@ -6,3 +6,5 @@ node_modules/
 .superpowers/
 *.egg-info/
 .pytest_cache/
+media/
+*.db
