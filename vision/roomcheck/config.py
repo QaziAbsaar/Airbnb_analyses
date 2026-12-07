@@ -36,3 +36,14 @@ W_EMB = 0.5
 MATCH_COST_MAX = 0.8
 COVER_MIN = 0.9  # box must be >= 90% visible in both views to call it missing
 RELABEL_IOU = 0.5  # unpaired before/after boxes overlapping this much = detector relabelled it, not missing
+
+# --- Phase 3: surface / damage branch ---
+DAMAGE_TYPES = ["stain", "crack_broken", "tear", "hole_dent", "burn", "wall_mark"]
+CHANGE_THR = 0.35  # change-map value above which a pixel counts as changed
+MIN_REGION_FRAC = 0.001  # smaller changed regions are ignored (~30x30 px at 1280x720)
+MAX_CHANGED_FRAC = 0.25  # more than this changed -> alignment is suspect, view surface not verifiable
+COVERAGE_ERODE_PX = 3  # ignore the interpolated border of the warped image
+EXPLAINED_IOU = 0.3  # change region overlapping an object finding is that finding, not damage
+DAMAGE_LARGE_FRAC = 0.02  # tear/hole/burn covering >= 2% of the view is high severity
+PIXEL_PATCH = 16  # PixelChange block size
+PIXEL_SCALE = 40.0  # Lab distance that maps to change = 1.0

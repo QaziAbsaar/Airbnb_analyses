@@ -10,7 +10,7 @@ dependencies = ["numpy", "opencv-python-headless", "scipy"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
-ml = ["ultralytics", "torch", "torchvision"]
+ml = ["ultralytics", "torch", "torchvision", "timm"]
 
 [tool.setuptools]
 packages = ["roomcheck"]
