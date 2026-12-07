@@ -55,3 +55,38 @@ def extract_keyframes(inspection_id: int) -> None:
             insp = s.get(Inspection, inspection_id)
             insp.status, insp.error = "failed", f"{type(e).__name__}: {e}"
         s.commit()
+
+
+def run_comparison(comparison_id: int) -> None:
+    from roomcheck.pipeline import inspect_views
+    from roomcheck.report_json import findings_to_json
+
+    from . import ml
+    from .models import Comparison, FindingRow
+
+    _ensure_db()
+    with db.SessionLocal() as s:
+        comp = s.get(Comparison, comparison_id)
+        comp.status, comp.error = "processing", None
+        s.commit()
+        try:
+            def load(insp):
+                return {k.view_id: cv2.imread(str(storage.abs_path(k.image_path))) for k in insp.keyframes}
+
+            m = ml.get_models()
+            res = inspect_views(load(comp.before), load(comp.after), m.detector, m.change_model, m.damage_clf, m.embedder)
+            s.query(FindingRow).filter_by(comparison_id=comp.id).delete()
+            for f in findings_to_json(res.findings):
+                s.add(FindingRow(
+                    comparison_id=comp.id, view_id=f["view_id"], type=f["type"], label=f["label"],
+                    confidence=f["confidence"], severity=f["severity"], damage_type=f["damage_type"],
+                    box_before=f["box_before"], box_after=f["box_after"],
+                    # 'unchanged' needs no human decision; everything else waits for review
+                    review_status="confirmed" if f["type"] == "unchanged" else "pending",
+                ))
+            comp.status = "done"
+        except Exception as e:  # noqa: BLE001
+            s.rollback()
+            comp = s.get(Comparison, comparison_id)
+            comp.status, comp.error = "failed", f"{type(e).__name__}: {e}"
+        s.commit()

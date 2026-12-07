@@ -1,0 +1,96 @@
+from datetime import datetime, timezone
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from .. import jobs, storage
+from ..db import get_session
+from ..models import Comparison, FindingRow
+from .inspections import get_inspection
+
+router = APIRouter(tags=["comparisons"])
+DB = Annotated[Session, Depends(get_session)]
+_SEV = {"high": 0, "medium": 1, "low": 2, None: 3}
+_READY = {"done", "needs_recapture"}
+
+
+class ComparisonIn(BaseModel):
+    before_id: int
+    after_id: int
+
+
+class Review(BaseModel):
+    review_status: Literal["confirmed", "rejected"]
+    note: str | None = Field(default=None, max_length=2000)
+
+
+def get_comparison(db: Session, comparison_id: int) -> Comparison:
+    c = db.get(Comparison, comparison_id)
+    if c is None:
+        raise HTTPException(404, "comparison not found")
+    return c
+
+
+def comparison_missing_views(c: Comparison) -> list[str]:
+    return sorted(set(c.before.missing_views) | set(c.after.missing_views))
+
+
+def comparison_out(c: Comparison) -> dict:
+    counts = {"pending": 0, "confirmed": 0, "rejected": 0}
+    for f in c.findings:
+        if f.type != "unchanged":
+            counts[f.review_status] += 1
+    return {"id": c.id, "before_id": c.before_id, "after_id": c.after_id, "room_id": c.before.room_id,
+            "status": c.status, "error": c.error, "missing_views": comparison_missing_views(c), "counts": counts,
+            "created_at": c.created_at.isoformat()}
+
+
+def finding_out(f: FindingRow, before_urls: dict, after_urls: dict) -> dict:
+    return {"id": f.id, "view_id": f.view_id, "type": f.type, "label": f.label, "confidence": f.confidence,
+            "severity": f.severity, "damage_type": f.damage_type, "box_before": f.box_before, "box_after": f.box_after,
+            "review_status": f.review_status, "reviewer_note": f.reviewer_note,
+            "reviewed_at": f.reviewed_at.isoformat() if f.reviewed_at else None,
+            "before_url": before_urls.get(f.view_id), "after_url": after_urls.get(f.view_id)}
+
+
+@router.post("/comparisons", status_code=202)
+def create_comparison(body: ComparisonIn, db: DB, background: BackgroundTasks):
+    b, a = get_inspection(db, body.before_id), get_inspection(db, body.after_id)
+    if b.room_id != a.room_id:
+        raise HTTPException(409, "inspections belong to different rooms")
+    if b.stage != "before" or a.stage != "after":
+        raise HTTPException(409, "before_id must be a 'before' inspection and after_id an 'after' inspection")
+    if b.status not in _READY or a.status not in _READY:
+        raise HTTPException(409, "both inspections must finish processing first")
+    c = Comparison(before_id=b.id, after_id=a.id)
+    db.add(c)
+    db.commit()
+    jobs.enqueue(background, jobs.run_comparison, c.id)
+    return {"id": c.id, "status": c.status}
+
+
+@router.get("/comparisons/{comparison_id}")
+def read_comparison(comparison_id: int, db: DB):
+    return comparison_out(get_comparison(db, comparison_id))
+
+
+@router.get("/comparisons/{comparison_id}/findings")
+def list_findings(comparison_id: int, db: DB):
+    c = get_comparison(db, comparison_id)
+    bu = {k.view_id: storage.url(k.image_path) for k in c.before.keyframes}
+    au = {k.view_id: storage.url(k.image_path) for k in c.after.keyframes}
+    rows = sorted(c.findings, key=lambda f: (f.type == "unchanged", _SEV.get(f.severity, 3), -f.confidence))
+    return [finding_out(f, bu, au) for f in rows]
+
+
+@router.patch("/findings/{finding_id}")
+def review_finding(finding_id: int, body: Review, db: DB):
+    f = db.get(FindingRow, finding_id)
+    if f is None:
+        raise HTTPException(404, "finding not found")
+    f.review_status, f.reviewer_note = body.review_status, body.note
+    f.reviewed_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"id": f.id, "review_status": f.review_status}
