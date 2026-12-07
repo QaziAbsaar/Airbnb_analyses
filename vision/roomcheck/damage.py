@@ -32,7 +32,7 @@ class TimmDamageClassifier:
         self.model.eval()
 
     def __call__(self, crop: np.ndarray) -> tuple[str, float]:
-        x = cv2.cvtColor(cv2.resize(crop, (224, 224)), cv2.COLOR_BGR2RGB).astype(np.float32) / 255
+        x = cv2.cvtColor(cv2.resize(crop, (224, 224), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB).astype(np.float32) / 255
         x = self.torch.from_numpy((x - self._MEAN) / self._STD).permute(2, 0, 1)[None]
         with self.torch.no_grad():
             p = self.torch.softmax(self.model(x), dim=1)[0]
@@ -42,9 +42,6 @@ class TimmDamageClassifier:
 
 def damage_findings(view_id: str, after_warped: np.ndarray, regions: list[Region], H: np.ndarray,
                     classifier: DamageClassifier | None) -> list[Finding]:
-    if sum(r.area_frac for r in regions) > config.MAX_CHANGED_FRAC:
-        # Too much of the view changed: alignment or capture is suspect, so do not guess at damage.
-        return [Finding(view_id, FindingType.NOT_VERIFIABLE, "surface", 1.0)]
     H_inv = np.linalg.inv(H)
     findings = []
     for r in regions:
@@ -53,8 +50,11 @@ def damage_findings(view_id: str, after_warped: np.ndarray, regions: list[Region
         else:
             dtype, prob = classifier(crop_box(after_warped, r.box))
             if dtype == "benign":
-                continue
-            conf = prob * min(1.0, r.score / config.CHANGE_THR)
+                if prob >= config.BENIGN_MIN_PROB:
+                    continue
+                dtype, conf = "unknown", r.score  # unsure it is harmless: let the reviewer look
+            else:
+                conf = prob * min(1.0, r.score / config.CHANGE_THR)
         findings.append(Finding(
             view_id=view_id, type=FindingType.DAMAGE, label=dtype, confidence=round(min(1.0, conf), 4),
             severity=damage_severity(dtype, r.area_frac), box_before=r.box,

@@ -40,10 +40,14 @@ RELABEL_IOU = 0.5  # unpaired before/after boxes overlapping this much = detecto
 # --- Phase 3: surface / damage branch ---
 DAMAGE_TYPES = ["stain", "crack_broken", "tear", "hole_dent", "burn", "wall_mark"]
 CHANGE_THR = 0.35  # change-map value above which a pixel counts as changed
-MIN_REGION_FRAC = 0.001  # smaller changed regions are ignored (~30x30 px at 1280x720)
-MAX_CHANGED_FRAC = 0.25  # more than this changed -> alignment is suspect, view surface not verifiable
+MIN_REGION_FRAC = 0.0005  # smaller changed regions are ignored (~21x21 px at 1280x720; 1 DINO token passes)
+MAX_CHANGED_FRAC = 0.25  # > this share of the COVERED area changed -> alignment suspect, surface not verifiable
 COVERAGE_ERODE_PX = 3  # ignore the interpolated border of the warped image
 EXPLAINED_IOU = 0.3  # change region overlapping an object finding is that finding, not damage
 DAMAGE_LARGE_FRAC = 0.02  # tear/hole/burn covering >= 2% of the view is high severity
 PIXEL_PATCH = 16  # PixelChange block size
 PIXEL_SCALE = 40.0  # Lab distance that maps to change = 1.0
+PIXEL_BLUR_SIGMA = 2.0  # PixelChange pre-blur: suppresses JPEG/video noise and slight blur
+PIXEL_L_WEIGHT = 0.25  # PixelChange weight of lightness vs colour: local lamps/shadows mostly change L
+EXPLAIN_MIN_SHARE = 0.25  # containment explains a region only if it is >= 25% of the object box
+BENIGN_MIN_PROB = 0.7  # classifier must be this sure of 'benign' to suppress a region

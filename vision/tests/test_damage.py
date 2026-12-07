@@ -34,12 +34,12 @@ def test_classifier_benign_skipped_and_stain_kept():
     assert f[0].damage_type == "stain" and f[0].severity == S.MEDIUM and 0 < f[0].confidence <= 1
 
 
-def test_massive_change_not_verifiable():
-    f = damage_findings("bed", IMG, [reg(area=0.2), reg(x=600, area=0.1)], EYE, None)
-    assert len(f) == 1 and f[0].type == T.NOT_VERIFIABLE and f[0].label == "surface"
-
-
 def test_box_after_mapped_back():
     H = np.array([[1, 0, 50], [0, 1, 0], [0, 0, 1]], float)  # after -> before +50
     f = damage_findings("bed", IMG, [reg(x=100)], H, None)
     assert f[0].box_before == BBox(100, 100, 150, 150) and f[0].box_after == BBox(50, 100, 100, 150)
+
+
+def test_unsure_benign_reported_as_unknown():
+    f = damage_findings("bed", IMG, [reg(score=0.6)], EYE, lambda crop: ("benign", 0.4))
+    assert len(f) == 1 and f[0].damage_type == "unknown"

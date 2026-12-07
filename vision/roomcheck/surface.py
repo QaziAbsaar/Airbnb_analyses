@@ -16,15 +16,20 @@ class ChangeModel(Protocol):
 
 
 class PixelChange:
-    """No-ML baseline: block-averaged Lab colour distance. Relies on align() having normalised lighting."""
+    """No-ML baseline: block-averaged Lab distance with lightness down-weighted (local lamps/shadows mostly
+    change L, stains and marks change colour too) after a light blur (compression noise). align() has already
+    removed global lighting differences. ponytail: debug/fallback only; DinoChange is the real model."""
+
+    def _lab(self, img: np.ndarray) -> np.ndarray:
+        img = cv2.GaussianBlur(img, (0, 0), config.PIXEL_BLUR_SIGMA)
+        lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).astype(np.float32)
+        lab[..., 0] *= config.PIXEL_L_WEIGHT
+        return lab
 
     def __call__(self, before: np.ndarray, after: np.ndarray) -> np.ndarray:
-        lb = cv2.cvtColor(before, cv2.COLOR_BGR2LAB).astype(np.float32)
-        la = cv2.cvtColor(after, cv2.COLOR_BGR2LAB).astype(np.float32)
-        d = np.linalg.norm(lb - la, axis=2)
+        d = np.linalg.norm(self._lab(before) - self._lab(after), axis=2)
         p = config.PIXEL_PATCH
-        gh, gw = d.shape[0] // p, d.shape[1] // p
-        grid = d[: gh * p, : gw * p].reshape(gh, p, gw, p).mean(axis=(1, 3))
+        grid = cv2.resize(d, (max(1, d.shape[1] // p), max(1, d.shape[0] // p)), interpolation=cv2.INTER_AREA)
         return np.clip(grid / config.PIXEL_SCALE, 0, 1)
 
 
@@ -71,7 +76,8 @@ def change_map(before: np.ndarray, after_warped: np.ndarray, coverage: np.ndarra
     # Outside the shared view the warped image is black; fill it with BEFORE so patch averaging
     # (16 px blocks, 14 px DINO tokens) cannot bleed that border into real pixels.
     after_filled = np.where(coverage[..., None], after_warped, before)
-    cmap = cv2.resize(model(before, after_filled).astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
+    # Nearest: one changed patch/token stays a full block, so small damage is not smeared below threshold.
+    cmap = cv2.resize(model(before, after_filled).astype(np.float32), (w, h), interpolation=cv2.INTER_NEAREST)
     k = 2 * config.COVERAGE_ERODE_PX + 1
     valid = cv2.erode(coverage.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
     cmap[~valid] = 0
@@ -103,8 +109,20 @@ def _contained(inner: BBox, outer: BBox) -> float:
     return iw * ih / area
 
 
+def surface_suspect(regions: list[Region], coverage: np.ndarray) -> bool:
+    """Too much of the shared view changed: alignment or capture is suspect, so do not report damage."""
+    total = coverage.shape[0] * coverage.shape[1]
+    covered = max(1, int(coverage.sum()))
+    return sum(r.area_frac for r in regions) * total / covered > config.MAX_CHANGED_FRAC
+
+
+def _area(b: BBox) -> float:
+    return max(0.0, b.x2 - b.x1) * max(0.0, b.y2 - b.y1)
+
+
 def drop_explained(regions: list[Region], findings, H: np.ndarray) -> list[Region]:
-    """Remove change regions that an object finding already accounts for (no double reporting)."""
+    """Remove change regions that an object finding already accounts for (no double reporting).
+    A small region inside a big object box (a stain on a moved bed) is NOT explained by it."""
     boxes = []
     for f in findings:
         if f.type.value not in _EXPLAINING:
@@ -113,5 +131,9 @@ def drop_explained(regions: list[Region], findings, H: np.ndarray) -> list[Regio
             boxes.append(f.box_before)
         if f.box_after is not None:
             boxes.append(project_box(f.box_after, H))
-    return [r for r in regions
-            if not any(iou(r.box, b) >= config.EXPLAINED_IOU or _contained(r.box, b) >= 0.5 for b in boxes)]
+    def explained(r: Region, b: BBox) -> bool:
+        if iou(r.box, b) >= config.EXPLAINED_IOU:
+            return True
+        return _contained(r.box, b) >= 0.5 and _area(r.box) >= config.EXPLAIN_MIN_SHARE * _area(b)
+
+    return [r for r in regions if not any(explained(r, b) for b in boxes)]

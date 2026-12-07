@@ -81,7 +81,12 @@ def _compare(args: argparse.Namespace) -> int:
     for view_id in before:
         if view_id not in after:
             print(f"warning: view '{view_id}' has no AFTER keyframe; its objects are not verifiable", file=sys.stderr)
-    res = inspect_views(before, after, _load_detector(args), None, embedder=_load_embedder(args))
+    try:
+        detector, embedder = _load_detector(args), _load_embedder(args)
+    except ImportError as e:
+        print(f"error: {e}. Install the ML libraries: pip install -e 'vision[ml]'", file=sys.stderr)
+        return 1
+    res = inspect_views(before, after, detector, None, embedder=embedder)
     _print_findings(res.findings)
     if args.json:
         Path(args.json).write_text(json.dumps(findings_to_json(res.findings), indent=2))
@@ -111,8 +116,12 @@ def _inspect(args: argparse.Namespace) -> int:
         print(f"error: no readable reference images in {args.refs}", file=sys.stderr)
         return 1
     try:
-        res = run_inspection(args.before_video, args.after_video, refs, _load_detector(args),
-                             _load_change_model(args), _load_damage_clf(args), _load_embedder(args))
+        models = (_load_detector(args), _load_change_model(args), _load_damage_clf(args), _load_embedder(args))
+    except ImportError as e:
+        print(f"error: {e}. Install the ML libraries: pip install -e 'vision[ml]'", file=sys.stderr)
+        return 1
+    try:
+        res = run_inspection(args.before_video, args.after_video, refs, *models)
     except (FileNotFoundError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -150,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     ins.add_argument("--weights", required=True, help="YOLO weights (fine-tuned .pt, or a YOLO-World model)")
     ins.add_argument("--open-vocab", action="store_true")
     ins.add_argument("--embed", action="store_true")
-    ins.add_argument("--change", choices=["pixel", "dino"], default="dino", help="change model for damage detection")
+    ins.add_argument("--change", choices=["pixel", "dino"], default="dino", help="change model for damage: dino (default, robust) or pixel (no-ML baseline for ablations; NOT robust to lamps/shadows)")
     ins.add_argument("--damage-weights", help="damage classifier .pt (classes.json next to it); omit = 'unknown' type")
     ins.add_argument("--out", required=True)
     args = parser.parse_args(argv)
